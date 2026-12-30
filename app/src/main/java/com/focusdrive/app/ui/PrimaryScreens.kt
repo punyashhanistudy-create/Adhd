@@ -123,7 +123,7 @@ fun WelcomeScreen(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Tilt your phone in real time or glide smoothly with touch. Collect active targets, ignore distractors, inhibit No-Go signals, and adapt up to level 10.",
+                    "FocusDrive 2.0 separates standardised fixed-protocol cognitive assessment from adaptive 3D driving training—stored locally with zero diagnostic claims.",
                     color = TextSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -139,14 +139,21 @@ fun WelcomeScreen(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Text("Start Training", fontWeight = FontWeight.Bold, fontFamily = OxaniumFontFamily, fontSize = 15.sp)
+                        Text("Adaptive Training", fontWeight = FontWeight.Bold, fontFamily = OxaniumFontFamily, fontSize = 15.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { onNavigate(ScreenId.ASSESSMENT_HUB) },
+                        modifier = Modifier.height(50.dp).testTag("assessment_mode_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Standardised Assessment", color = AccentEmerald, fontWeight = FontWeight.SemiBold)
                     }
                     OutlinedButton(
                         onClick = { onNavigate(ScreenId.SELECT) },
                         modifier = Modifier.height(50.dp).testTag("choose_session_button"),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Choose Session", color = TextPrimary)
+                        Text("Configure Game", color = TextPrimary)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -156,7 +163,7 @@ fun WelcomeScreen(
                     ) {
                         Icon(Icons.Default.Info, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
-                        Text("Instructions", color = TextSecondary)
+                        Text("Guide", color = TextSecondary)
                     }
                     TextButton(
                         onClick = { onNavigate(ScreenId.DASHBOARD) },
@@ -171,12 +178,12 @@ fun WelcomeScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "Driver: ${profile.displayName} · Real-time Rotation Vector tilt + Touch fallback",
+                    "Driver: ${profile.displayName} · Local SQLite v2 · Real-time Tilt + Touch",
                     color = TextSecondary,
                     fontSize = 11.sp
                 )
                 Text(
-                    "Experimental cognitive-training game. Not an FDA-cleared medical device and does not diagnose or treat ADHD.",
+                    "Experimental cognitive-training & assessment platform. Not an FDA-cleared medical device and does not diagnose or treat ADHD.",
                     color = TextMuted,
                     fontSize = 10.sp
                 )

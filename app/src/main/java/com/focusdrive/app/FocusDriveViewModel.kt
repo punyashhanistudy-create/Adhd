@@ -1,6 +1,7 @@
 package com.focusdrive.app
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import com.focusdrive.app.data.LocalRepository
 import com.focusdrive.app.game.Analytics
@@ -17,17 +18,43 @@ import com.focusdrive.app.game.TrackTheme
 import com.focusdrive.app.game.UserProfile
 import com.focusdrive.app.gl.FocusDriveRenderer
 import com.focusdrive.app.sensor.RotationVectorTiltController
+import com.focusdrive.assessment.AssessmentProtocol
+import com.focusdrive.assessment.AssessmentProtocols
+import com.focusdrive.assessment.AssessmentStimulusItem
+import com.focusdrive.cognitive.AppMode
+import com.focusdrive.cognitive.BaselineCondition
+import com.focusdrive.cognitive.CognitiveDomain
+import com.focusdrive.cognitive.CognitiveScoring
+import com.focusdrive.cognitive.CognitiveTrial
+import com.focusdrive.cognitive.StimulusEvent
+import com.focusdrive.persistence.AssessmentSessionRecord
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.UUID
+
+data class AssessmentRunnerUiState(
+    val protocol: AssessmentProtocol = AssessmentProtocols.CPT_SUSTAINED,
+    val sessionId: String = "",
+    val seed: Long = 0L,
+    val awaitingIntro: Boolean = true,
+    val currentIndex: Int = 0,
+    val totalItems: Int = 0,
+    val scoredCompleted: Int = 0,
+    val inGap: Boolean = false,
+    val currentItem: AssessmentStimulusItem? = null
+)
 
 data class MainUiState(
     val screen: ScreenId = ScreenId.WELCOME,
+    val appMode: AppMode = AppMode.TRAINING,
     val selectedPreset: SessionPreset = SESSION_PRESETS[0],
     val theme: TrackTheme = TrackTheme.OBSIDIAN,
     val hud: HudSnapshot = HudSnapshot(),
     val latestResult: SessionRecord? = null,
+    val assessmentRunner: AssessmentRunnerUiState = AssessmentRunnerUiState(),
+    val latestAssessment: AssessmentSessionRecord? = null,
     val tiltStatusMessage: String = "Rotation vector sensor ready"
 )
 
@@ -47,8 +74,14 @@ class FocusDriveViewModel(application: Application) : AndroidViewModel(applicati
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     val sessions: StateFlow<List<SessionRecord>> = repository.sessions
+    val assessments: StateFlow<List<AssessmentSessionRecord>> = repository.assessments
     val profile: StateFlow<UserProfile> = repository.profile
     val settings: StateFlow<AppSettings> = repository.settings
+
+    private var activeSequence: List<AssessmentStimulusItem> = emptyList()
+    private val recordedAssessmentTrials = mutableListOf<CognitiveTrial>()
+    private var currentStimulusOnsetMs: Long = 0L
+    private var currentTrialResponded: Boolean = false
 
     val renderer = FocusDriveRenderer(
         tiltController = tiltController,
@@ -124,6 +157,8 @@ class FocusDriveViewModel(application: Application) : AndroidViewModel(applicati
         renderer.setPreviewTheme(next.preferredTheme, repository.settings.value.lanes)
     }
 
+    // ---- Training Mode (Adaptive 3D Game) ----
+
     fun startSession() {
         val state = _uiState.value
         val s = repository.settings.value
@@ -142,8 +177,206 @@ class FocusDriveViewModel(application: Application) : AndroidViewModel(applicati
             baselineScore = Analytics.computeBaselineScore(priorSessions, level),
             selfReferenceNorms = Analytics.computeSelfReference(priorSessions, level)
         )
-        _uiState.update { it.copy(screen = ScreenId.PLAYING) }
+        _uiState.update { it.copy(appMode = AppMode.TRAINING, screen = ScreenId.PLAYING) }
         renderer.startSession(config)
+    }
+
+    // ---- Assessment Mode (Standardised, Fixed Protocol, Monotonic Timing) ----
+
+    fun openAssessmentProtocol(protocol: AssessmentProtocol) {
+        val seed = protocol.defaultSeed
+        activeSequence = AssessmentProtocols.generateSequence(protocol, seed)
+        recordedAssessmentTrials.clear()
+        currentTrialResponded = false
+        val sessionId = "as_${protocol.id}_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}"
+        _uiState.update {
+            it.copy(
+                appMode = AppMode.ASSESSMENT,
+                screen = ScreenId.ASSESSMENT_RUNNER,
+                assessmentRunner = AssessmentRunnerUiState(
+                    protocol = protocol,
+                    sessionId = sessionId,
+                    seed = seed,
+                    awaitingIntro = true,
+                    currentIndex = 0,
+                    totalItems = activeSequence.size,
+                    scoredCompleted = 0,
+                    inGap = false,
+                    currentItem = activeSequence.firstOrNull()
+                )
+            )
+        }
+    }
+
+    fun beginAssessmentTrials() {
+        val first = activeSequence.firstOrNull() ?: return
+        currentStimulusOnsetMs = SystemClock.elapsedRealtime()
+        currentTrialResponded = false
+        _uiState.update {
+            it.copy(
+                assessmentRunner = it.assessmentRunner.copy(
+                    awaitingIntro = false,
+                    currentIndex = 0,
+                    inGap = false,
+                    currentItem = first
+                )
+            )
+        }
+    }
+
+    fun submitAssessmentResponse(action: String) {
+        val runner = _uiState.value.assessmentRunner
+        val item = runner.currentItem ?: return
+        if (runner.awaitingIntro || runner.inGap || currentTrialResponded) return
+        val nowMs = SystemClock.elapsedRealtime()
+        val rt = (nowMs - currentStimulusOnsetMs).coerceAtLeast(0L)
+        currentTrialResponded = true
+
+        val isCorrect = item.responseExpected && action == item.expectedAction
+        recordAssessmentItem(runner, item, nowMs, rt, action, isCorrect, valid = true)
+        moveToAssessmentGapOrNext()
+    }
+
+    fun onAssessmentWindowTick() {
+        val runner = _uiState.value.assessmentRunner
+        if (runner.awaitingIntro) return
+        if (runner.inGap) {
+            val nextIdx = runner.currentIndex + 1
+            if (nextIdx >= activeSequence.size) {
+                finalizeAssessment(interrupted = false)
+                return
+            }
+            currentStimulusOnsetMs = SystemClock.elapsedRealtime()
+            currentTrialResponded = false
+            val nextItem = activeSequence[nextIdx]
+            _uiState.update {
+                it.copy(
+                    assessmentRunner = runner.copy(
+                        currentIndex = nextIdx,
+                        inGap = false,
+                        currentItem = nextItem,
+                        scoredCompleted = recordedAssessmentTrials.count { t -> !t.isPractice }
+                    )
+                )
+            }
+        } else {
+            val item = runner.currentItem ?: return
+            if (!currentTrialResponded) {
+                val correct = !item.responseExpected
+                recordAssessmentItem(runner, item, null, null, null, correct, valid = true)
+            }
+            moveToAssessmentGapOrNext()
+        }
+    }
+
+    private fun moveToAssessmentGapOrNext() {
+        val runner = _uiState.value.assessmentRunner
+        if (runner.currentIndex + 1 >= activeSequence.size) {
+            finalizeAssessment(interrupted = false)
+            return
+        }
+        _uiState.update {
+            it.copy(
+                assessmentRunner = runner.copy(
+                    inGap = true,
+                    scoredCompleted = recordedAssessmentTrials.count { t -> !t.isPractice }
+                )
+            )
+        }
+    }
+
+    fun abortAssessment() {
+        val runner = _uiState.value.assessmentRunner
+        if (runner.awaitingIntro) {
+            navigate(ScreenId.ASSESSMENT_HUB)
+            return
+        }
+        val item = runner.currentItem
+        if (item != null && !currentTrialResponded && !runner.inGap && !item.isPractice) {
+            recordAssessmentItem(runner, item, null, null, null, false, valid = false)
+        }
+        finalizeAssessment(interrupted = true)
+    }
+
+    private fun recordAssessmentItem(
+        runner: AssessmentRunnerUiState,
+        item: AssessmentStimulusItem,
+        responseTsMs: Long?,
+        responseMs: Long?,
+        actualResponse: String?,
+        correct: Boolean,
+        valid: Boolean
+    ) {
+        val protocol = runner.protocol
+        val trial = CognitiveTrial(
+            id = "${runner.sessionId}_t${item.index}",
+            domain = item.domain,
+            type = item.trialType,
+            onsetMs = currentStimulusOnsetMs,
+            responseMs = responseMs,
+            responseExpected = item.responseExpected,
+            correct = correct,
+            gameSpeed = 0f,
+            objectDensity = 1f,
+            difficulty = protocol.fixedDifficulty,
+            valid = valid,
+            sessionId = runner.sessionId,
+            mode = AppMode.ASSESSMENT,
+            protocolVersion = protocol.version,
+            isPractice = item.isPractice,
+            blockIndex = item.blockIndex,
+            responseTimestampMs = responseTsMs,
+            distractorPresent = item.distractorPresent,
+            inputMethod = repository.settings.value.controlMode.name,
+            deviceInfo = repository.deviceSummary,
+            condition = BaselineCondition.COGNITIVE_ONLY,
+            stimulus = StimulusEvent(
+                objectId = "stim_${item.index}",
+                stimulusType = item.trialType,
+                colour = "#%06X".format(0xFFFFFFL and item.colourHex),
+                shape = item.glyphLabel,
+                direction = item.expectedAction,
+                isTarget = item.responseExpected,
+                isDistractor = item.distractorPresent,
+                isHazard = false,
+                taskRule = item.ruleLabel,
+                onsetMonotonicMs = currentStimulusOnsetMs,
+                expectedResponse = item.expectedAction,
+                actualResponse = actualResponse
+            )
+        )
+        recordedAssessmentTrials.add(trial)
+    }
+
+    private fun finalizeAssessment(interrupted: Boolean) {
+        val runner = _uiState.value.assessmentRunner
+        val protocol = runner.protocol
+        val snapshot = recordedAssessmentTrials.toList()
+        val metrics = CognitiveScoring.calculate(snapshot)
+        val record = AssessmentSessionRecord(
+            id = runner.sessionId,
+            profileId = repository.localProfileId,
+            dateIso = Analytics.nowIsoUtc(),
+            protocolId = protocol.id,
+            protocolVersion = protocol.version,
+            domain = protocol.domain,
+            seed = runner.seed,
+            fixedDifficulty = protocol.fixedDifficulty,
+            completedFull = !interrupted,
+            interrupted = interrupted,
+            inputMethod = repository.settings.value.controlMode.name,
+            deviceInfo = repository.deviceSummary,
+            isExperimentalBeta = protocol.isExperimentalBeta,
+            condition = BaselineCondition.COGNITIVE_ONLY,
+            metrics = metrics
+        )
+        repository.saveAssessmentResult(record, snapshot)
+        _uiState.update {
+            it.copy(
+                latestAssessment = record,
+                screen = ScreenId.ASSESSMENT_RESULTS
+            )
+        }
     }
 
     fun recenterTilt() {
@@ -168,9 +401,15 @@ class FocusDriveViewModel(application: Application) : AndroidViewModel(applicati
 
     fun deleteSession(id: String) = repository.deleteSession(id)
 
+    fun deleteAssessment(id: String) = repository.deleteAssessment(id)
+
     fun clearAllHistory() = repository.clearAllSessions()
 
+    fun storedTrialCount(): Int = repository.countStoredTrials()
+
     fun exportCsvString(): String = Analytics.sessionsToCsv(repository.sessions.value)
+
+    fun exportAssessmentsCsvString(): String = repository.exportAssessmentsCsv()
 
     fun exportJsonString(): String = repository.exportBackupJson()
 

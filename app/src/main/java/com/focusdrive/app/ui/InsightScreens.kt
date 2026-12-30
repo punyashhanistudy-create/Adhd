@@ -47,6 +47,7 @@ import com.focusdrive.app.game.AttentionScoring
 import com.focusdrive.app.game.ControlMode
 import com.focusdrive.app.game.MovementMode
 import com.focusdrive.app.game.SessionRecord
+import com.focusdrive.persistence.AssessmentSessionRecord
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -233,22 +234,131 @@ fun ResultsScreen(
 @Composable
 fun DashboardScreen(
     sessions: List<SessionRecord>,
+    assessments: List<AssessmentSessionRecord>,
     onDeleteSession: (String) -> Unit,
+    onDeleteAssessment: (String) -> Unit,
     onExportCsv: () -> String,
+    onExportAssessmentsCsv: () -> String,
     onStartTraining: () -> Unit,
+    onStartAssessment: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    var showAssessmentTab by remember { mutableStateOf(assessments.isNotEmpty() && sessions.isEmpty()) }
     val summary = remember(sessions) { Analytics.computeDashboardSummary(sessions) }
     val ordered = remember(sessions) { sessions.reversed() }
 
-    ScreenShell(title = "Progress Dashboard", subtitle = "Offline SQLite session history", onBack = onBack) {
+    ScreenShell(
+        title = if (showAssessmentTab) "Assessment Reports" else "Training Dashboard",
+        subtitle = "Strictly separated offline SQLite v2 histories",
+        onBack = onBack
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            SelectableChip(
+                label = "Training (${sessions.size})",
+                selected = !showAssessmentTab,
+                onClick = { showAssessmentTab = false },
+                testTag = "dashboard_tab_training",
+                modifier = Modifier.weight(1f)
+            )
+            SelectableChip(
+                label = "Assessment (${assessments.size})",
+                selected = showAssessmentTab,
+                onClick = { showAssessmentTab = true },
+                testTag = "dashboard_tab_assessment",
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (showAssessmentTab) {
+            if (assessments.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        val share = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_SUBJECT, "FocusDrive Assessment Reports CSV")
+                            putExtra(Intent.EXTRA_TEXT, onExportAssessmentsCsv())
+                        }
+                        context.startActivity(Intent.createChooser(share, "Share Assessment CSV"))
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("dashboard_export_assessments_csv_button")
+                ) {
+                    Icon(Icons.Default.Share, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Share Assessment CSV", color = TextPrimary)
+                }
+            }
+            if (assessments.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfacePanel, RoundedCornerShape(14.dp))
+                        .border(1.dp, BorderSlate, RoundedCornerShape(14.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("No standardised assessments yet.", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text("Run a fixed-protocol CPT, Go/No-Go, Flanker, or Task-Switch session.", color = TextMuted, fontSize = 12.sp)
+                    Button(
+                        onClick = onStartAssessment,
+                        modifier = Modifier.height(48.dp).testTag("dashboard_start_assessment_button"),
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentEmerald, contentColor = BgObsidian),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Open Assessment Mode", fontWeight = FontWeight.Bold, fontFamily = OxaniumFontFamily)
+                    }
+                }
+            } else {
+                assessments.forEach { a ->
+                    val m = a.metrics
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SurfacePanel, RoundedCornerShape(12.dp))
+                            .border(1.dp, BorderSlate, RoundedCornerShape(12.dp))
+                            .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "${Analytics.formatShortDate(a.dateIso)} · ${a.domain.shortLabel} (${a.protocolVersion})${if (a.interrupted) " · Partial" else ""}${if (a.isExperimentalBeta) " · Beta" else ""}",
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                String.format(
+                                    Locale.US,
+                                    "Acc %s · MedRT %s · SD %s · Omit %s · Comm %s",
+                                    m.accuracy?.let { "%.0f%%".format(it * 100.0) } ?: "—",
+                                    m.medianRtMs?.let { "%.0fms".format(it) } ?: "—",
+                                    m.rtStandardDeviationMs?.let { "%.0f".format(it) } ?: "—",
+                                    m.omissionRate?.let { "%.0f%%".format(it * 100.0) } ?: "—",
+                                    m.commissionRate?.let { "%.0f%%".format(it * 100.0) } ?: "—"
+                                ),
+                                color = TextMuted,
+                                fontSize = 10.sp,
+                                fontFamily = JetBrainsMonoFontFamily
+                            )
+                        }
+                        IconButton(onClick = { onDeleteAssessment(a.id) }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete assessment", tint = AccentRose, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+            DisclaimerCard("Standardised assessment reports are never merged with adaptive training scores. These metrics are experimental and non-diagnostic.")
+            return@ScreenShell
+        }
+
         if (sessions.isNotEmpty()) {
             OutlinedButton(
                 onClick = {
                     val share = Intent(Intent.ACTION_SEND).apply {
                         type = "text/csv"
-                        putExtra(Intent.EXTRA_SUBJECT, "FocusDrive Session History CSV")
+                        putExtra(Intent.EXTRA_SUBJECT, "FocusDrive Training History CSV")
                         putExtra(Intent.EXTRA_TEXT, onExportCsv())
                     }
                     context.startActivity(Intent.createChooser(share, "Share CSV"))
@@ -257,7 +367,7 @@ fun DashboardScreen(
             ) {
                 Icon(Icons.Default.Share, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.size(8.dp))
-                Text("Share CSV Export", color = TextPrimary)
+                Text("Share Training CSV Export", color = TextPrimary)
             }
         }
 
@@ -366,6 +476,7 @@ fun SettingsScreen(
     sessionCount: Int,
     onUpdateSettings: (AppSettings) -> Unit,
     onRecenterTilt: () -> Unit,
+    onOpenPrivacy: () -> Unit,
     onExportJson: () -> String,
     onClearHistory: () -> Unit,
     onBack: () -> Unit
@@ -505,6 +616,13 @@ fun SettingsScreen(
             ) {
                 Text("Clear ($sessionCount)", color = AccentRose, fontSize = 12.sp)
             }
+        }
+
+        OutlinedButton(
+            onClick = onOpenPrivacy,
+            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_privacy_button")
+        ) {
+            Text("Privacy & Local Data Storage", color = AccentCyan, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
 
         DisclaimerCard("FocusDrive is an original experimental educational game. It is not FDA-cleared and does not diagnose, grade, or treat ADHD.")

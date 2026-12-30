@@ -7,8 +7,12 @@ enum class ScreenId {
     SELECT,
     PLAYING,
     RESULTS,
+    ASSESSMENT_HUB,
+    ASSESSMENT_RUNNER,
+    ASSESSMENT_RESULTS,
     DASHBOARD,
-    SETTINGS
+    SETTINGS,
+    PRIVACY
 }
 
 enum class StimulusShape {
