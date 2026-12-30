@@ -1,7 +1,21 @@
-node_modules/
+# Gradle & build caches (auto-generated)
+.gradle/
+.kotlin/
+.build-outputs/
 build/
-dist/
-coverage/
+app/build/
+*.apk
+*.aab
+
+# IDE & local config
+.idea/
+*.iml
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS & logs
 .DS_Store
 *.log
 .env*

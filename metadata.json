@@ -1,6 +1,6 @@
 {
   "name": "FocusDrive",
-  "description": "Adaptive 3D dual-task attention-training game built with React, TypeScript, and Three.js.",
+  "description": "Adaptive 3D dual-task attention-training game built with Kotlin, Jetpack Compose, and OpenGL ES.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
