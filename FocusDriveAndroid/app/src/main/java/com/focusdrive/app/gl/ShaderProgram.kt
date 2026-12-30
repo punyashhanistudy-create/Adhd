@@ -103,7 +103,8 @@ class ShaderProgram {
                 float rimDiff = max(dot(n, rimDir), 0.0);
                 float hemi = 0.28 + 0.16 * (n.y * 0.5 + 0.5);
                 vec3 lit = uColor * (hemi + keyDiff * 0.72) + vec3(0.14, 0.80, 0.92) * rimDiff * 0.22 + uEmissive;
-                float fogFactor = 1.0 - exp(-pow(vDist * uFogDensity, 2.0));
+                float fogArg = vDist * uFogDensity;
+                float fogFactor = 1.0 - exp(-(fogArg * fogArg));
                 vec3 finalColor = mix(lit, uFogColor, clamp(fogFactor, 0.0, 1.0));
                 gl_FragColor = vec4(finalColor, uAlpha);
             }

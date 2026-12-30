@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
+import android.view.ViewConfiguration
+import kotlin.math.hypot
 
 @SuppressLint("ViewConstructor")
 class FocusDriveGlView(
@@ -12,6 +14,10 @@ class FocusDriveGlView(
 ) : GLSurfaceView(context) {
 
     private var lastPointerX: Float? = null
+    private var downX: Float = 0f
+    private var downY: Float = 0f
+    private var movedPastSlop: Boolean = false
+    private val touchSlop: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     init {
         setEGLContextClientVersion(2)
@@ -25,9 +31,15 @@ class FocusDriveGlView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lastPointerX = event.x
+                downX = event.x
+                downY = event.y
+                movedPastSlop = false
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if (!movedPastSlop && hypot(event.x - downX, event.y - downY) > touchSlop) {
+                    movedPastSlop = true
+                }
                 val prev = lastPointerX
                 if (prev != null && width > 0) {
                     val deltaNorm = (event.x - prev) / width.toFloat()
@@ -36,7 +48,14 @@ class FocusDriveGlView(
                 lastPointerX = event.x
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
+                if (!movedPastSlop) {
+                    renderer.handlePrematureTap()
+                }
+                lastPointerX = null
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
                 lastPointerX = null
                 return true
             }

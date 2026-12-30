@@ -1,14 +1,11 @@
 package com.focusdrive.app.ui
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,13 +20,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,150 +41,66 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.focusdrive.app.data.ExportHelper
+import com.focusdrive.app.game.AdaptiveEngine
 import com.focusdrive.app.game.Analytics
 import com.focusdrive.app.game.AppSettings
 import com.focusdrive.app.game.ControlMode
+import com.focusdrive.app.game.FocusSessionLog
 import com.focusdrive.app.game.MovementMode
+import com.focusdrive.app.game.RoutineItem
 import com.focusdrive.app.game.SESSION_PRESETS
-import com.focusdrive.app.game.ScreenId
 import com.focusdrive.app.game.SessionPreset
 import com.focusdrive.app.game.SessionRecord
 import com.focusdrive.app.game.TARGET_RULES
+import com.focusdrive.app.game.TaskItem
 import com.focusdrive.app.game.TrackTheme
 import com.focusdrive.app.game.UserProfile
+import com.focusdrive.app.game.WorkingMemorySummary
+import com.focusdrive.app.research.SessionAnalytics
+import kotlinx.coroutines.launch
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun WelcomeScreen(
-    profile: UserProfile,
-    sessionCount: Int,
-    onStartQuick: () -> Unit,
-    onNavigate: (ScreenId) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0xE0060B14), Color(0x7A060B14), Color(0x14060B14))
-                )
-            )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FocusDriveLogo()
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = { onNavigate(ScreenId.PROFILE) }) {
-                        Icon(Icons.Default.Person, contentDescription = "Profile", tint = AccentCyan)
-                    }
-                    IconButton(onClick = { onNavigate(ScreenId.SETTINGS) }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary)
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier.fillMaxWidth(0.9f),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text(
-                    "Dual-task attention training on a dynamic 3D track.",
-                    color = TextPrimary,
-                    fontSize = 32.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Tilt your phone in real time or glide smoothly with touch. Collect active targets, ignore distractors, inhibit No-Go signals, and adapt up to level 10.",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onStartQuick,
-                        modifier = Modifier.height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgObsidian),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Text("Start Training", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { onNavigate(ScreenId.SELECT) },
-                        modifier = Modifier.height(50.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Choose Session", color = TextPrimary)
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TextButton(onClick = { onNavigate(ScreenId.INSTRUCTIONS) }) {
-                        Icon(Icons.Default.Info, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Instructions", color = Color(0xFFCBD5E1))
-                    }
-                    TextButton(onClick = { onNavigate(ScreenId.DASHBOARD) }) {
-                        Icon(Icons.Default.BarChart, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Dashboard ($sessionCount)", color = Color(0xFFCBD5E1))
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "Driver: ${profile.displayName} · Real-time Rotation Vector tilt + Touch fallback",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 11.sp
-                )
-                Text(
-                    "Experimental cognitive-training game. Not an FDA-cleared medical device and does not diagnose or treat ADHD.",
-                    color = TextMuted,
-                    fontSize = 10.sp
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun SelectSessionScreen(
+fun TrainScreen(
     selectedPreset: SessionPreset,
     theme: TrackTheme,
     settings: AppSettings,
+    sessions: List<SessionRecord>,
+    wmSummaries: List<WorkingMemorySummary>,
     onSelectPreset: (SessionPreset) -> Unit,
     onSelectTheme: (TrackTheme) -> Unit,
     onUpdateSettings: (AppSettings) -> Unit,
-    onBegin: () -> Unit,
-    onBack: () -> Unit
+    onOpenWorkingMemory: () -> Unit,
+    onBegin: () -> Unit
 ) {
-    ScreenShell(title = "Select Training Session", subtitle = "Warm-up → Adaptive Training → Summary", onBack = onBack) {
+    val recommendedStart = remember(sessions, settings.startingDifficulty) {
+        AdaptiveEngine.recommendStartingDifficulty(sessions, settings.startingDifficulty)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xF5060B14))
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(bottom = 86.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Practice Mode", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("No participant ID required · Recommended 5–10 min sessions with gentle breaks", color = TextMuted, fontSize = 11.sp)
+
         SectionTitle("Session Duration")
         SESSION_PRESETS.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -203,8 +114,8 @@ fun SelectSessionScreen(
                             .clickable { onSelectPreset(preset) }
                             .padding(14.dp)
                     ) {
-                        Text(preset.label, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(preset.subtitle, color = TextMuted, fontSize = 11.sp)
+                        Text(preset.label, color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(preset.subtitle, color = if (preset.recommended) AccentEmerald else TextMuted, fontSize = 11.sp)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -223,15 +134,15 @@ fun SelectSessionScreen(
                         .clickable { onSelectTheme(t) }
                         .padding(12.dp)
                 ) {
-                    Box(Modifier.size(20.dp).background(Color(t.accentHex), RoundedCornerShape(5.dp)))
+                    Box(Modifier.size(18.dp).background(Color(t.accentHex), RoundedCornerShape(4.dp)))
                     Spacer(Modifier.height(6.dp))
-                    Text(t.displayName.split(" ").first(), color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.displayName.split(" ").first(), color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Text(t.description, color = TextMuted, fontSize = 10.sp)
                 }
             }
         }
 
-        SectionTitle("Steering Style & Starting Difficulty")
+        SectionTitle("Steering & Starting Level")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             MovementMode.entries.forEach { mode ->
                 SelectableChip(
@@ -245,12 +156,25 @@ fun SelectSessionScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             listOf(1, 2, 3).forEach { lvl ->
                 SelectableChip(
-                    label = "Start Lv $lvl",
+                    label = if (lvl == recommendedStart && sessions.isNotEmpty()) "Lv $lvl ★" else "Start Lv $lvl",
                     selected = settings.startingDifficulty == lvl,
                     onClick = { onUpdateSettings(settings.copy(startingDifficulty = lvl)) },
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+
+        ToggleCard {
+            ToggleRow(
+                "Add 1-Back Working Memory cues",
+                "Optional triple-task cue inside 3D training",
+                settings.workingMemoryEnabled
+            ) { onUpdateSettings(settings.copy(workingMemoryEnabled = it)) }
+            ToggleRow(
+                "Dual-task Go / No-Go tap prompts",
+                "Measures true tap-prompt reaction time",
+                settings.tapPromptsEnabled
+            ) { onUpdateSettings(settings.copy(tapPromptsEnabled = it)) }
         }
 
         Button(
@@ -260,29 +184,50 @@ fun SelectSessionScreen(
             shape = RoundedCornerShape(12.dp)
         ) {
             Icon(Icons.Default.PlayArrow, contentDescription = null)
-            Text("Begin ${selectedPreset.label} Session", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("Start ${selectedPreset.label} Practice Session", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        }
+
+        SectionTitle("Focused Working Memory Module")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(SurfacePanel, RoundedCornerShape(12.dp))
+                .border(1.dp, BorderSlate, RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenWorkingMemory)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.Psychology, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(28.dp))
+                Column {
+                    Text("N-Back Sequence Task (1-Back / 2-Back)", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (wmSummaries.isEmpty()) "16-trial updating check" else "Last run: ${wmSummaries.first().accuracyPct}% · ${wmSummaries.first().avgRtMs} ms",
+                        color = TextMuted,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+            Text("Launch", color = AccentEmerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 fun InstructionsScreen(onStart: () -> Unit, onBack: () -> Unit) {
-    ScreenShell(title = "How FocusDrive Works", subtitle = "Dual-task guide", onBack = onBack) {
+    ScreenShell(title = "How FocusDrive Works", subtitle = "Dual-task guide & measure definitions", onBack = onBack) {
         SectionTitle("Track Objects & Actions")
         TARGET_RULES.forEach { rule ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(SurfacePanel, RoundedCornerShape(12.dp))
-                    .border(1.dp, BorderSlate, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth().background(SurfacePanel, RoundedCornerShape(12.dp)).border(1.dp, BorderSlate, RoundedCornerShape(12.dp)).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 ShapeGlyph(shape = rule.shape, colorHex = rule.colorHex, sizeDp = 34.dp)
                 Column {
                     Text(rule.label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Collect when shown as the active target rule; ignore when it is a distractor.", color = TextMuted, fontSize = 12.sp)
+                    Text("Collect when active; ignore when shown as a distractor.", color = TextMuted, fontSize = 12.sp)
                 }
             }
         }
@@ -294,7 +239,7 @@ fun InstructionsScreen(onStart: () -> Unit, onBack: () -> Unit) {
             ShapeGlyph(isNoGo = true, sizeDp = 34.dp)
             Column {
                 Text("No-Go Octagon", color = AccentRose, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Withhold response. Do not steer into it or tap it when it appears on the flank.", color = TextMuted, fontSize = 12.sp)
+                Text("Withhold response. Do not steer into it or tap it.", color = TextMuted, fontSize = 12.sp)
             }
         }
         Row(
@@ -305,11 +250,11 @@ fun InstructionsScreen(onStart: () -> Unit, onBack: () -> Unit) {
             ShapeGlyph(isObstacle = true, sizeDp = 34.dp)
             Column {
                 Text("Hazard Barrier", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text("Steer around solid barriers. Collisions count as navigation errors.", color = TextMuted, fontSize = 12.sp)
+                Text("Steer around barriers using real-time tilt, drag, or touch pads.", color = TextMuted, fontSize = 12.sp)
             }
         }
 
-        DisclaimerCard("Adaptive difficulty (1.0 – 10.0) evaluates a 10-second rolling window and adds double waves, swaying stimuli, faster speed, and shorter rule switches. Sensitivity d', RT SD, and bands are experimental in-game metrics only — not a clinical ADHD diagnosis or grade.")
+        DisclaimerCard("Only tap-prompt response time is labelled reaction time. Time from target window entry to contact is labelled interception_latency_ms. ${SessionAnalytics.NON_CLINICAL_NOTICE}")
 
         Button(
             onClick = onStart,
@@ -317,7 +262,7 @@ fun InstructionsScreen(onStart: () -> Unit, onBack: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgObsidian),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Choose Session", fontWeight = FontWeight.Bold)
+            Text("Go to Practice Mode", fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -333,7 +278,7 @@ fun ProfileScreen(
     var goal by remember(profile) { mutableStateOf(profile.focusGoal) }
     var savedMsg by remember { mutableStateOf(false) }
 
-    ScreenShell(title = "User Profile", subtitle = "$sessionCount session(s) stored offline", onBack = onBack) {
+    ScreenShell(title = "User Profile", subtitle = "$sessionCount session(s) stored locally", onBack = onBack) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -358,54 +303,106 @@ fun ProfileScreen(
         ) {
             Text("Save Profile", fontWeight = FontWeight.Bold)
         }
-        if (savedMsg) Text("Profile saved locally.", color = AccentEmerald, fontSize = 12.sp)
+        if (savedMsg) Text("Profile saved offline.", color = AccentEmerald, fontSize = 12.sp)
     }
 }
 
 @Composable
 fun ResultsScreen(
     session: SessionRecord,
+    personalBestPoints: Int,
+    lastSessionPoints: Int,
     onTrainAgain: () -> Unit,
-    onOpenDashboard: () -> Unit,
+    onOpenProgress: () -> Unit,
     onHome: () -> Unit
 ) {
     ScreenShell(
         title = if (session.completedFullDuration) "Session Complete" else "Session Summary",
-        subtitle = "${session.presetLabel} · ${Analytics.formatDuration(session.actualElapsedSec)} · Band: ${session.inGameTier}",
+        subtitle = "${session.presetLabel} · ${Analytics.formatDuration(session.actualElapsedSec)} · ${session.difficultyMode.uppercase(Locale.US)}",
         onBack = onHome
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-            Text("Game Score", color = TextMuted, fontSize = 13.sp)
-            Text(session.score.toString(), color = AccentCyan, fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        // Cosmetic ADHD-friendly Focus Points (additive only, compared to own best/last)
+        Column(
+            modifier = Modifier.fillMaxWidth().background(SurfacePanel, RoundedCornerShape(12.dp)).border(1.dp, AccentEmerald.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Text("Focus Points (cosmetic, hits only)", color = TextMuted, fontSize = 12.sp)
+                Text(session.focusPoints.toString(), color = AccentEmerald, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            }
+            Text(
+                "Personal best: ${maxOf(personalBestPoints, session.focusPoints)} · Previous: $lastSessionPoints · Never subtracts for errors",
+                color = TextMuted,
+                fontSize = 10.sp
+            )
         }
 
+        if (session.actualElapsedSec >= 300) {
+            Box(
+                modifier = Modifier.fillMaxWidth().background(Color(0x33083344), RoundedCornerShape(10.dp)).border(1.dp, AccentCyan, RoundedCornerShape(10.dp)).padding(10.dp)
+            ) {
+                Text("Nice work reaching ${session.actualElapsedSec / 60} min. Consider a calm water or stretch break before your next run.", color = AccentCyan, fontSize = 11.sp)
+            }
+        }
+
+        SectionTitle("Separate Task Measures (Never Combined)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("Overall Acc.", "${session.overallAccuracy}%", AccentCyan, Modifier.weight(1f))
-            MetricCard("Target Hit", "${session.targetDetectionAccuracy}%", AccentEmerald, Modifier.weight(1f))
+            MetricCard("Hit Rate", Analytics.formatPct(session.hitRate), AccentCyan, Modifier.weight(1f))
+            MetricCard("Omission Rate", Analytics.formatPct(session.omissionRate), AccentAmber, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("False Alarm", "${session.falseAlarmRate}%", AccentAmber, Modifier.weight(1f))
-            MetricCard("Avg RT", if (session.avgReactionTimeMs > 0) "${session.avgReactionTimeMs} ms" else "—", TextPrimary, Modifier.weight(1f))
+            MetricCard("Commission Rate", Analytics.formatPct(session.commissionRate), AccentAmber, Modifier.weight(1f))
+            MetricCard("d' / Criterion c", "${Analytics.formatNum(session.dPrime)} / ${Analytics.formatNum(session.criterionC)}", AccentCyan, Modifier.weight(1f))
+        }
+
+        SectionTitle("Tap-Prompt Reaction Time (n = ${session.tapRtCount})")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricCard("Median / Mean", "${Analytics.formatNum(session.tapRtMedianMs, 0)} / ${Analytics.formatNum(session.tapRtMeanMs, 0)} ms", TextPrimary, Modifier.weight(1f))
+            MetricCard("Sample SD / CV", "${Analytics.formatNum(session.tapRtSdMs, 1)} ms / ${Analytics.formatNum(session.tapRtCv, 3)}", TextPrimary, Modifier.weight(1f))
+        }
+        if (session.exGaussianMu != null && session.exGaussianSigma != null && session.exGaussianTau != null) {
+            MetricCard(
+                "ex-Gaussian (n >= 30, descriptive)",
+                "μ=${Analytics.formatNum(session.exGaussianMu, 1)} · σ=${Analytics.formatNum(session.exGaussianSigma, 1)} · τ=${Analytics.formatNum(session.exGaussianTau, 1)} ms",
+                AccentEmerald,
+                Modifier.fillMaxWidth()
+            )
+        } else {
+            Text("ex-Gaussian (μ/σ/τ): requires n ≥ 30 positively skewed tap-prompt RTs (n=${session.tapRtCount}).", color = TextMuted, fontSize = 10.sp)
+        }
+
+        SectionTitle("Interception Latency (Separate from Tap RT)")
+        MetricCard(
+            "interception_latency_ms (median / mean)",
+            "${Analytics.formatNum(session.interceptionLatencyMedianMs, 0)} / ${Analytics.formatNum(session.interceptionLatencyMeanMs, 0)} ms",
+            TextPrimary,
+            Modifier.fillMaxWidth()
+        )
+
+        SectionTitle("Vigilance & Distractor Load")
+        val blockText = if (session.blockHitRates.isEmpty()) "—" else {
+            session.blockHitRates.mapIndexed { idx, r -> "B${idx + 1}: ${Analytics.formatPct(r)}" }.joinToString(" · ")
+        }
+        MetricCard("60s Block Hit Rates", blockText, TextPrimary, Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricCard("Decrement Slope", Analytics.formatNum(session.vigilanceDecrementSlope, 3), AccentCyan, Modifier.weight(1f))
+            MetricCard("With / No Distractor", "${Analytics.formatPct(session.hitRateWithDistractor)} / ${Analytics.formatPct(session.hitRateWithoutDistractor)}", TextPrimary, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("d' (In-game)", String.format(Locale.US, "%.2f", session.dPrime), AccentCyan, Modifier.weight(1f))
-            MetricCard("RT SD", if (session.rtStdDevMs > 0) "${session.rtStdDevMs} ms" else "—", TextPrimary, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("Omission Rate", "${session.omissionRate}%", AccentAmber, Modifier.weight(1f))
-            MetricCard("Collisions", session.collisions.toString(), if (session.collisions > 0) AccentRose else TextPrimary, Modifier.weight(1f))
+            MetricCard("Frame Drops (>25ms)", session.frameDrops.toString(), if (session.frameDrops > 0) AccentAmber else TextPrimary, Modifier.weight(1f))
+            MetricCard("Pauses / Premature", "${session.pauseCount} / ${session.prematureTaps}", TextPrimary, Modifier.weight(1f))
         }
 
         TrendChart(
-            title = "Adaptive Difficulty (1.0 – 10.0)",
-            subtitle = String.format(Locale.US, "Lv %.1f → %.1f (peak %.1f)", session.startingDifficulty, session.endingDifficulty, session.peakDifficulty),
+            title = if (session.difficultyMode == "fixed") "Fixed-Difficulty Trace" else "Staircase Level (20-trial, ±0.1)",
+            subtitle = String.format(Locale.US, "Lv %.1f → %.1f · seed %d", session.startingDifficulty, session.endingDifficulty, session.seed),
             points = session.difficultyTimeline.map { ChartPoint(Analytics.formatDuration(it.tSec), it.level.toFloat()) },
             minVal = 1f,
             maxVal = 10f,
             lineColor = AccentCyan
         )
 
-        DisclaimerCard("Sensitivity (d'), RT variability (SD), omission rate, and in-game bands reflect this session only. FocusDrive is not an FDA-cleared medical device and does not diagnose or grade ADHD.")
+        DisclaimerCard(SessionAnalytics.NON_CLINICAL_NOTICE)
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
@@ -413,64 +410,76 @@ fun ResultsScreen(
                 modifier = Modifier.weight(1f).height(48.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgObsidian),
                 shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Train Again", fontWeight = FontWeight.Bold)
-            }
+            ) { Text("Run Again", fontWeight = FontWeight.Bold) }
             OutlinedButton(
-                onClick = onOpenDashboard,
+                onClick = onOpenProgress,
                 modifier = Modifier.weight(1f).height(48.dp),
                 shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Dashboard", color = TextPrimary)
-            }
+            ) { Text("Progress", color = TextPrimary) }
         }
     }
 }
 
 @Composable
-fun DashboardScreen(
+fun ProgressScreen(
     sessions: List<SessionRecord>,
+    tasks: List<TaskItem>,
+    routines: List<RoutineItem>,
+    focusLogs: List<FocusSessionLog>,
+    wmSummaries: List<WorkingMemorySummary>,
     onDeleteSession: (String) -> Unit,
-    onExportCsv: () -> String,
-    onStartTraining: () -> Unit,
-    onBack: () -> Unit
+    onExportCsv: suspend () -> String,
+    onExportJson: suspend () -> String,
+    onOpenResearch: () -> Unit,
+    onStartTraining: () -> Unit
 ) {
     val context = LocalContext.current
-    val summary = remember(sessions) { Analytics.computeDashboardSummary(sessions) }
+    val scope = rememberCoroutineScope()
+    val cogSummary = remember(sessions) { Analytics.computeDashboardSummary(sessions) }
+    val everyday = remember(tasks, routines, focusLogs) { Analytics.computeEverydaySummary(tasks, routines, focusLogs) }
     val ordered = remember(sessions) { sessions.reversed() }
 
-    ScreenShell(title = "Progress Dashboard", subtitle = "Offline SQLite session history", onBack = onBack) {
-        if (sessions.isNotEmpty()) {
-            OutlinedButton(
-                onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_SUBJECT, "FocusDrive Session History CSV")
-                        putExtra(Intent.EXTRA_TEXT, onExportCsv())
-                    }
-                    context.startActivity(Intent.createChooser(share, "Share CSV"))
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Share, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.size(8.dp))
-                Text("Share CSV Export", color = TextPrimary)
-            }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xF5060B14))
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(bottom = 86.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Progress & Reporting", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Separate measures — never merged into a single score", color = TextMuted, fontSize = 11.sp)
+
+        SectionTitle("Everyday Functioning Summary")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricCard("Tasks Done", "${everyday.completedTasks}/${everyday.totalTasks}", AccentEmerald, Modifier.weight(1f))
+            MetricCard("Focus Time", "${everyday.focusMinutesLogged} min", AccentCyan, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricCard("Routines Today", "${everyday.routinesDoneToday}/${everyday.totalRoutines}", TextPrimary, Modifier.weight(1f))
+            MetricCard("Interruptions", everyday.totalInterruptions.toString(), AccentAmber, Modifier.weight(1f))
         }
 
+        SectionTitle("In-Game Measures (Averages Across Sessions)")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("Sessions", summary.totalSessions.toString(), TextPrimary, Modifier.weight(1f))
-            MetricCard("Avg Acc.", if (summary.totalSessions > 0) "${summary.avgAccuracy}%" else "—", AccentCyan, Modifier.weight(1f))
+            MetricCard("Hit Rate", Analytics.formatPct(cogSummary.avgHitRate), AccentCyan, Modifier.weight(1f))
+            MetricCard("Omission Rate", Analytics.formatPct(cogSummary.avgOmissionRate), AccentAmber, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            MetricCard("Avg RT", if (summary.avgReactionTimeMs > 0) "${summary.avgReactionTimeMs} ms" else "—", TextPrimary, Modifier.weight(1f))
-            MetricCard("Peak Lv", if (summary.peakDifficulty > 0) String.format(Locale.US, "%.1f", summary.peakDifficulty) else "—", AccentEmerald, Modifier.weight(1f))
+            MetricCard("Commission Rate", Analytics.formatPct(cogSummary.avgCommissionRate), AccentAmber, Modifier.weight(1f))
+            MetricCard("Avg d'", Analytics.formatNum(cogSummary.avgDPrime), AccentCyan, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            MetricCard("Tap RT Med.", "${Analytics.formatNum(cogSummary.avgTapRtMedianMs, 0)} ms", TextPrimary, Modifier.weight(1f))
+            MetricCard("Drops / Pauses", "${cogSummary.totalFrameDrops} / ${cogSummary.totalPauses}", TextPrimary, Modifier.weight(1f))
         }
 
         TrendChart(
-            title = "Overall Accuracy Over Time",
-            subtitle = "In-game target, inhibition & navigation accuracy",
-            points = ordered.mapIndexed { idx, s -> ChartPoint("#${idx + 1}", s.overallAccuracy.toFloat()) },
+            title = "Hit Rate Over Time",
+            subtitle = "In-game target & go-prompt hits",
+            points = ordered.mapIndexedNotNull { idx, s -> s.hitRate?.let { ChartPoint("#${idx + 1}", (it * 100.0).toFloat()) } },
             minVal = 0f,
             maxVal = 100f,
             lineColor = AccentCyan,
@@ -479,12 +488,70 @@ fun DashboardScreen(
 
         TrendChart(
             title = "Difficulty Progression (1.0 – 10.0)",
-            subtitle = "Ending adaptive level per session",
+            subtitle = "Ending level per session (fixed protocols stay flat)",
             points = ordered.mapIndexed { idx, s -> ChartPoint("#${idx + 1}", s.endingDifficulty.toFloat()) },
             minVal = 1f,
             maxVal = 10f,
             lineColor = AccentEmerald
         )
+
+        if (wmSummaries.isNotEmpty()) {
+            MetricCard("N-Back Working Memory", "${wmSummaries.size} run(s) · Latest ${wmSummaries.first().accuracyPct}%", AccentEmerald, Modifier.fillMaxWidth())
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            val csv = onExportCsv()
+                            ExportHelper.shareTextFile(context, "focusdrive_sessions.csv", "text/csv", "FocusDrive Sessions CSV", csv, "Share Sessions CSV")
+                        }
+                    }
+                },
+                enabled = sessions.isNotEmpty(),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("CSV File", color = TextPrimary, fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        runCatching {
+                            val json = onExportJson()
+                            ExportHelper.shareTextFile(context, "focusdrive_backup.json", "application/json", "FocusDrive Backup JSON", json, "Share Backup JSON")
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Share, contentDescription = null, tint = AccentEmerald, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.size(4.dp))
+                Text("JSON File", color = TextPrimary, fontSize = 12.sp)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0x66083344), RoundedCornerShape(12.dp))
+                .border(1.dp, AccentCyan, RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenResearch)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Science, contentDescription = null, tint = AccentCyan)
+                Column {
+                    Text("Research Mode", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Consent confirmation, fixed difficulty, raw events & audit log", color = TextMuted, fontSize = 11.sp)
+                }
+            }
+            Text("Open", color = AccentCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
 
         SectionTitle("Session History (${sessions.size})")
         if (sessions.isEmpty()) {
@@ -492,27 +559,22 @@ fun DashboardScreen(
                 onClick = onStartTraining,
                 colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgObsidian),
                 shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("Start First Session", fontWeight = FontWeight.Bold)
-            }
+            ) { Text("Start First Session", fontWeight = FontWeight.Bold) }
         } else {
             sessions.forEach { s ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SurfacePanel, RoundedCornerShape(12.dp))
-                        .border(1.dp, BorderSlate, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
+                    modifier = Modifier.fillMaxWidth().background(SurfacePanel, RoundedCornerShape(12.dp)).border(1.dp, BorderSlate, RoundedCornerShape(12.dp)).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("${s.presetLabel} · ${s.overallAccuracy}% · ${s.inGameTier}", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            String.format(Locale.US, "d' %.2f · RT %dms (±%d) · Lv %.1f · Col %d", s.dPrime, s.avgReactionTimeMs, s.rtStdDevMs, s.endingDifficulty, s.collisions),
-                            color = TextMuted,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace
+                            "${s.presetLabel} · ${if (s.isResearchSession) "Research" else "Practice"} · FP ${s.focusPoints}",
+                            color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Hit ${Analytics.formatPct(s.hitRate)} · d' ${Analytics.formatNum(s.dPrime)} · Lv ${String.format(Locale.US, "%.1f", s.endingDifficulty)}",
+                            color = TextMuted, fontSize = 11.sp, fontFamily = FontFamily.Monospace
                         )
                     }
                     IconButton(onClick = { onDeleteSession(s.id) }) {
@@ -522,7 +584,7 @@ fun DashboardScreen(
             }
         }
 
-        DisclaimerCard("FocusDrive separates game scores from real-world attention outcomes. Metrics are experimental task statistics — not an official ADHD grading tool or clinical treatment.")
+        DisclaimerCard(SessionAnalytics.NON_CLINICAL_NOTICE)
     }
 }
 
@@ -533,14 +595,37 @@ fun SettingsScreen(
     sessionCount: Int,
     onUpdateSettings: (AppSettings) -> Unit,
     onRecenterTilt: () -> Unit,
-    onExportJson: () -> String,
+    onOpenResearch: () -> Unit,
+    onExportJson: suspend () -> String,
     onClearHistory: () -> Unit,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showConfirm by remember { mutableStateOf(false) }
 
-    ScreenShell(title = "Settings", subtitle = "Controls, sensors & offline data", onBack = onBack) {
+    ScreenShell(title = "Settings", subtitle = "Controls, accessibility, offline data & Research Mode", onBack = onBack) {
+        // Research Mode entry card directly behind Settings (Step 3.3)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0x44083344), RoundedCornerShape(12.dp))
+                .border(1.dp, AccentCyan, RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenResearch)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Science, contentDescription = null, tint = AccentCyan)
+                Column {
+                    Text("Research Mode", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text("Participant ID, consent checkbox, fixed difficulty & FileProvider export", color = TextMuted, fontSize = 11.sp)
+                }
+            }
+            Text("Open", color = AccentCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+
         SectionTitle("Control Mode")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             ControlMode.entries.forEach { mode ->
@@ -552,11 +637,7 @@ fun SettingsScreen(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(tiltStatusMessage, color = TextMuted, fontSize = 11.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onRecenterTilt) {
                 Icon(Icons.Default.Explore, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(16.dp))
@@ -565,7 +646,7 @@ fun SettingsScreen(
             }
         }
 
-        SectionTitle("Steering Style")
+        SectionTitle("Steering & Sensitivity")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             MovementMode.entries.forEach { mode ->
                 SelectableChip(
@@ -576,39 +657,61 @@ fun SettingsScreen(
                 )
             }
         }
-
         Text("Steering Responsiveness: ${settings.steerSensitivity}/10", color = TextPrimary, fontSize = 13.sp)
         Slider(
             value = settings.steerSensitivity.toFloat(),
             onValueChange = { onUpdateSettings(settings.copy(steerSensitivity = it.toInt())) },
-            valueRange = 1f..10f,
-            steps = 8,
+            valueRange = 1f..10f, steps = 8,
             colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan)
         )
-
         Text("Tilt Sensitivity: ${settings.tiltSensitivity}/10", color = TextPrimary, fontSize = 13.sp)
         Slider(
             value = settings.tiltSensitivity.toFloat(),
             onValueChange = { onUpdateSettings(settings.copy(tiltSensitivity = it.toInt())) },
-            valueRange = 1f..10f,
-            steps = 8,
+            valueRange = 1f..10f, steps = 8,
             colors = SliderDefaults.colors(thumbColor = AccentCyan, activeTrackColor = AccentCyan)
         )
 
-        Column(
-            modifier = Modifier.fillMaxWidth().background(SurfacePanel, RoundedCornerShape(14.dp)).border(1.dp, BorderSlate, RoundedCornerShape(14.dp)).padding(14.dp)
-        ) {
-            ToggleRow("Dual-task tap prompts", "Go / No-Go flank cues", settings.tapPromptsEnabled) {
-                onUpdateSettings(settings.copy(tapPromptsEnabled = it))
+        SectionTitle("Staircase & Personalisation")
+        ToggleCard {
+            ToggleRow("Auto-adaptive Staircase", "20-resolved-trial window, ±0.1 step", settings.personalisation.autoAdaptEnabled) {
+                onUpdateSettings(settings.copy(personalisation = settings.personalisation.copy(autoAdaptEnabled = it)))
+            }
+            ToggleRow("Gentle check-in reminders", "Optional low-priority offline WorkManager reminder", settings.gentleRemindersEnabled) {
+                onUpdateSettings(settings.copy(gentleRemindersEnabled = it))
+            }
+        }
+        val capVal = settings.personalisation.userOverrideLevel?.toFloat() ?: 10f
+        Text("Difficulty Ceiling Override: Lv ${String.format(Locale.US, "%.0f", capVal)}", color = TextPrimary, fontSize = 13.sp)
+        Slider(
+            value = capVal,
+            onValueChange = { v ->
+                val rounded = v.toInt().toDouble()
+                onUpdateSettings(
+                    settings.copy(
+                        personalisation = settings.personalisation.copy(
+                            userOverrideLevel = if (rounded >= 10.0) null else rounded
+                        )
+                    )
+                )
+            },
+            valueRange = 2f..10f, steps = 7,
+            colors = SliderDefaults.colors(thumbColor = AccentEmerald, activeTrackColor = AccentEmerald)
+        )
+
+        SectionTitle("Accessibility & Calm Feedback")
+        ToggleCard {
+            ToggleRow("High contrast palette", "Boost text & border contrast", settings.highContrast) {
+                onUpdateSettings(settings.copy(highContrast = it))
+            }
+            ToggleRow("Reduced motion", "Also honours Android Remove Animations setting", settings.reducedMotion) {
+                onUpdateSettings(settings.copy(reducedMotion = it))
             }
             ToggleRow("Audio cues", "Offline synthesized tones", settings.soundEnabled) {
                 onUpdateSettings(settings.copy(soundEnabled = it))
             }
             ToggleRow("Haptic feedback", "Vibration on hits and collisions", settings.hapticsEnabled) {
                 onUpdateSettings(settings.copy(hapticsEnabled = it))
-            }
-            ToggleRow("Reduced motion", "Reduce camera shake & speed streaks", settings.reducedMotion) {
-                onUpdateSettings(settings.copy(reducedMotion = it))
             }
             ToggleRow("Reverse thumb buttons", "Left-handed layout", settings.leftHandedLayout) {
                 onUpdateSettings(settings.copy(leftHandedLayout = it))
@@ -618,27 +721,21 @@ fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = {
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "application/json"
-                        putExtra(Intent.EXTRA_SUBJECT, "FocusDrive Backup JSON")
-                        putExtra(Intent.EXTRA_TEXT, onExportJson())
+                    scope.launch {
+                        runCatching {
+                            val json = onExportJson()
+                            ExportHelper.shareTextFile(context, "focusdrive_backup.json", "application/json", "FocusDrive Backup JSON", json, "Share Backup JSON")
+                        }
                     }
-                    context.startActivity(Intent.createChooser(share, "Share JSON Backup"))
                 },
                 modifier = Modifier.weight(1f)
-            ) {
-                Text("Backup JSON", color = TextPrimary, fontSize = 12.sp)
-            }
-            OutlinedButton(
-                onClick = { showConfirm = true },
-                enabled = sessionCount > 0,
-                modifier = Modifier.weight(1f)
-            ) {
+            ) { Text("Backup JSON File", color = TextPrimary, fontSize = 12.sp) }
+            OutlinedButton(onClick = { showConfirm = true }, enabled = sessionCount > 0, modifier = Modifier.weight(1f)) {
                 Text("Clear ($sessionCount)", color = AccentRose, fontSize = 12.sp)
             }
         }
 
-        DisclaimerCard("FocusDrive is an original experimental educational game. It is not FDA-cleared and does not diagnose, grade, or treat ADHD.")
+        DisclaimerCard(SessionAnalytics.NON_CLINICAL_NOTICE)
     }
 
     if (showConfirm) {
@@ -646,35 +743,23 @@ fun SettingsScreen(
             onDismissRequest = { showConfirm = false },
             containerColor = SurfacePanel,
             title = { Text("Clear all session history?", color = TextPrimary) },
-            text = { Text("This deletes all $sessionCount locally saved sessions.", color = TextMuted) },
+            text = { Text("This deletes all $sessionCount locally saved sessions and raw events.", color = TextMuted) },
             confirmButton = {
-                TextButton(onClick = {
-                    onClearHistory()
-                    showConfirm = false
-                }) {
-                    Text("Clear", color = AccentRose)
-                }
+                TextButton(onClick = { onClearHistory(); showConfirm = false }) { Text("Clear", color = AccentRose) }
             },
             dismissButton = {
-                TextButton(onClick = { showConfirm = false }) {
-                    Text("Cancel", color = TextMuted)
-                }
+                TextButton(onClick = { showConfirm = false }) { Text("Cancel", color = TextMuted) }
             }
         )
     }
 }
 
 @Composable
-private fun ScreenShell(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    content: @Composable () -> Unit
-) {
+private fun ScreenShell(title: String, subtitle: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xF0060B14))
+            .background(Color(0xF5060B14))
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -696,6 +781,14 @@ private fun ScreenShell(
 }
 
 @Composable
+private fun ToggleCard(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().background(SurfacePanel, RoundedCornerShape(14.dp)).border(1.dp, BorderSlate, RoundedCornerShape(14.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) { content() }
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(text, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
 }
@@ -704,30 +797,19 @@ private fun SectionTitle(text: String) {
 private fun SelectableChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(42.dp)
             .background(if (selected) Color(0x66083344) else SurfaceDeep, RoundedCornerShape(10.dp))
             .border(1.dp, if (selected) AccentCyan else BorderSlate, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label,
-            color = if (selected) AccentCyan else Color(0xFFCBD5E1),
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-        )
+        Text(label, color = if (selected) AccentCyan else Color(0xFFCBD5E1), fontSize = 12.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }
 
 @Composable
 private fun DisclaimerCard(text: String) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color(0xFF0A1322), RoundedCornerShape(12.dp))
-            .border(1.dp, BorderSlate, RoundedCornerShape(12.dp))
-            .padding(12.dp)
-    ) {
-        Text(text, color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp)
-    }
+        modifier = Modifier.fillMaxWidth().background(Color(0xFF0A1322), RoundedCornerShape(12.dp)).border(1.dp, BorderSlate, RoundedCornerShape(12.dp)).padding(12.dp)
+    ) { Text(text, color = TextMuted, fontSize = 11.sp, lineHeight = 16.sp) }
 }

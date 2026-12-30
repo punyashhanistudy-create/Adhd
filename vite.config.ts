@@ -48,6 +48,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/api\//, /\.zip$/i, /\/__cookie_check/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -99,6 +100,32 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      // Force proper attachment download headers for FocusDrive-Android-Studio.zip in dev and preview servers.
+      {
+        name: 'zip-download-headers',
+        configureServer(server): void {
+          server.middlewares.use((req, res, next) => {
+            if (req.url && req.url.split('?')[0] === '/FocusDrive-Android-Studio.zip') {
+              res.setHeader('Content-Type', 'application/zip');
+              res.setHeader('Content-Disposition', 'attachment; filename="FocusDrive-Android-Studio.zip"');
+              res.setHeader('X-Content-Type-Options', 'nosniff');
+              res.setHeader('Cache-Control', 'no-store');
+            }
+            next();
+          });
+        },
+        configurePreviewServer(server): void {
+          server.middlewares.use((req, res, next) => {
+            if (req.url && req.url.split('?')[0] === '/FocusDrive-Android-Studio.zip') {
+              res.setHeader('Content-Type', 'application/zip');
+              res.setHeader('Content-Disposition', 'attachment; filename="FocusDrive-Android-Studio.zip"');
+              res.setHeader('X-Content-Type-Options', 'nosniff');
+              res.setHeader('Cache-Control', 'no-store');
+            }
+            next();
+          });
         },
       },
     ],

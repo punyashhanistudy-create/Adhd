@@ -6,8 +6,12 @@ import com.focusdrive.app.game.SessionPhase
 import com.focusdrive.app.game.TARGET_RULES
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.sqrt
+import kotlin.random.Random
 
 class AdaptiveEngineTest {
 
@@ -29,29 +33,34 @@ class AdaptiveEngineTest {
     }
 
     @Test
-    fun adaptiveStepUpAndStepDownClampProperly() {
-        val up = AdaptiveEngine.evaluateAdaptiveDifficulty(
-            9.8,
-            AdaptiveEngine.AdaptiveWindow(hits = 10, misses = 0, falseAlarms = 0, correctRejects = 6, collisions = 0, avgReactionMs = 600)
-        )
-        assertEquals(AdaptiveEngine.MAX_DIFFICULTY, up.nextLevel, 0.001)
-
-        val down = AdaptiveEngine.evaluateAdaptiveDifficulty(
-            1.1,
-            AdaptiveEngine.AdaptiveWindow(hits = 1, misses = 6, falseAlarms = 3, correctRejects = 1, collisions = 2, avgReactionMs = 1500)
-        )
-        assertEquals(AdaptiveEngine.MIN_DIFFICULTY, down.nextLevel, 0.001)
-    }
-
-    @Test
-    fun ruleSwitchNeverRepeatsCurrentRule() {
+    fun ruleSwitchAndStimulusRollAreSeededAndNeverRepeatRule() {
         val first = TARGET_RULES[0]
-        val next = AdaptiveEngine.pickNextTargetRule(first, 0.4)
-        assertNotEquals(first.id, next.id)
+        val nextA = AdaptiveEngine.pickNextTargetRule(first, Random(42L))
+        val nextB = AdaptiveEngine.pickNextTargetRule(first, Random(42L))
+        assertNotEquals(first.id, nextA.id)
+        assertEquals(nextA.id, nextB.id)
+
+        val params = AdaptiveEngine.computeDifficultyParams(5.0, SessionPhase.TRAINING)
+        val rollA = AdaptiveEngine.rollStimulusKind(params, Random(99L))
+        val rollB = AdaptiveEngine.rollStimulusKind(params, Random(99L))
+        assertEquals(rollA, rollB)
     }
 
     @Test
-    fun signalDetectionMetricsCalculateAccurately() {
+    fun focusPointsAreAdditiveOnlyAndNeverNegative() {
+        assertTrue(AdaptiveEngine.computeFocusPointsDelta("target_hit", streak = 0) > 0)
+        assertTrue(AdaptiveEngine.computeFocusPointsDelta("target_hit", streak = 6) >
+            AdaptiveEngine.computeFocusPointsDelta("target_hit", streak = 0))
+        assertTrue(AdaptiveEngine.computeFocusPointsDelta("tap_hit", streak = 0) > 0)
+        assertTrue(AdaptiveEngine.computeFocusPointsDelta("wm_hit", streak = 0) > 0)
+        assertEquals(0, AdaptiveEngine.computeFocusPointsDelta("miss", streak = 0))
+        assertEquals(0, AdaptiveEngine.computeFocusPointsDelta("false_alarm", streak = 0))
+        assertEquals(0, AdaptiveEngine.computeFocusPointsDelta("nogo_error", streak = 0))
+        assertEquals(0, AdaptiveEngine.computeFocusPointsDelta("collision", streak = 0))
+    }
+
+    @Test
+    fun signalDetectionIsUnclampedAndMatchesLogLinearFormula() {
         val stats = LiveStats(
             targetHits = 18,
             targetMisses = 2,
@@ -60,13 +69,29 @@ class AdaptiveEngineTest {
             nogoErrors = 0,
             nogoCorrectRejects = 6,
             obstaclesDodged = 8,
-            collisions = 0,
-            reactionTimesMs = mutableListOf(520, 610, 580, 640)
+            collisions = 0
         )
         val dPrime = AdaptiveEngine.computeDPrime(stats)
-        assertTrue(dPrime > 1.8)
+        val biasC = AdaptiveEngine.computeResponseBiasC(stats)
+        assertNotNull(dPrime)
+        assertNotNull(biasC)
+        assertTrue(dPrime!! > 2.0)
         assertEquals(10, AdaptiveEngine.computeOmissionRatePct(stats))
-        assertTrue(AdaptiveEngine.computeStdDev(stats.reactionTimesMs) > 0)
-        assertEquals("Peak Focus", AdaptiveEngine.computeInGameTier(AdaptiveEngine.computeOverallAccuracyPct(stats), dPrime))
+        assertEquals(5, AdaptiveEngine.computeCommissionRatePct(stats))
+
+        // Zero denominator returns null rather than inventing a score
+        val empty = LiveStats()
+        assertNull(AdaptiveEngine.computeDPrime(empty))
+        assertNull(AdaptiveEngine.computeResponseBiasC(empty))
+    }
+
+    @Test
+    fun computeStdDevUsesSampleDenominatorNMinusOne() {
+        val sample = listOf(10.0, 12.0, 23.0, 23.0, 16.0, 23.0, 21.0, 16.0)
+        val expectedSampleSd = sqrt(192.0 / 7.0) // ~5.237229
+        val sd = AdaptiveEngine.computeStdDev(sample)
+        assertNotNull(sd)
+        assertEquals(expectedSampleSd, sd!!, 1e-6)
+        assertNull(AdaptiveEngine.computeStdDev(listOf(42.0)))
     }
 }

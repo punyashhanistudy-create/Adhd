@@ -61,6 +61,7 @@ fun GameplayHud(
     onSteerHoldEnd: () -> Unit,
     onRecenterTilt: () -> Unit,
     onTapPrompt: () -> Unit,
+    onWmMatchTap: () -> Unit,
     onPauseToggle: () -> Unit,
     onMuteToggle: () -> Unit,
     onRestart: () -> Unit,
@@ -87,7 +88,6 @@ fun GameplayHud(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                // Left: phase, timer, level
                 Column(
                     modifier = Modifier
                         .background(hudPanelBg, RoundedCornerShape(12.dp))
@@ -109,14 +109,19 @@ fun GameplayHud(
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        String.format(java.util.Locale.US, "Lv %.1f/10 · %d%%", hud.difficulty, hud.accuracy),
-                        color = AccentCyan,
+                        String.format(
+                            java.util.Locale.US,
+                            if (hud.fixedDifficultyUsed) "FIX %.1f · %d%%" else "Lv %.1f/10 · %d%%",
+                            hud.difficulty,
+                            hud.hitRatePct
+                        ),
+                        color = if (hud.isResearchSession) AccentEmerald else AccentCyan,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
                 }
 
-                // Center: Active target rule
+                // Active target rule
                 Row(
                     modifier = Modifier
                         .background(hudPanelBg, RoundedCornerShape(12.dp))
@@ -137,7 +142,6 @@ fun GameplayHud(
                     }
                 }
 
-                // Right: utility controls
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (hud.tiltActive) {
                         HudIconButton(onClick = onRecenterTilt, tint = AccentCyan) {
@@ -163,8 +167,12 @@ fun GameplayHud(
                 }
             }
 
-            // Middle: Transient banners & flank Go/No-Go tap prompt
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // Middle: Calm feedback, break hints, flank Go/No-Go prompt (premature taps & drag handled by FocusDriveGlView)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
                 val bannerText = hud.ruleBannerText
                 if (bannerText != null) {
                     Box(
@@ -180,10 +188,10 @@ fun GameplayHud(
                 } else {
                     hud.feedback?.let { fb ->
                         val border = when (fb.kind) {
-                            FeedbackKind.HIT -> AccentEmerald
-                            FeedbackKind.RULE_SWITCH -> AccentCyan
+                            FeedbackKind.HIT, FeedbackKind.WM_HIT -> AccentEmerald
+                            FeedbackKind.RULE_SWITCH, FeedbackKind.BREAK_HINT -> AccentCyan
                             FeedbackKind.MISS -> AccentAmber
-                            else -> AccentRose
+                            else -> Color(0xFF94A3B8) // Calm neutral slate for errors (no strobing red)
                         }
                         Box(
                             modifier = Modifier
@@ -193,25 +201,20 @@ fun GameplayHud(
                                 .border(1.dp, border, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
-                            Text(fb.text, color = border, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(fb.text, color = border, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
 
                 hud.activePrompt?.takeIf { !hud.isPaused }?.let { prompt ->
                     val border = if (prompt.isNoGo) AccentRose else Color(prompt.rule.colorHex)
-                    val remainingFrac = ((prompt.expiresAtMs - System.currentTimeMillis()).toFloat() / prompt.durationMs.toFloat())
-                        .coerceIn(0f, 1f)
+                    val remainingFrac = prompt.remainingFraction.coerceIn(0f, 1f)
                     Column(
                         modifier = Modifier
                             .align(if (prompt.sideLeft) Alignment.TopStart else Alignment.TopEnd)
-                            .padding(
-                                top = screenH * 0.14f,
-                                start = 14.dp,
-                                end = 14.dp
-                            )
-                            .size(84.dp)
-                            .background(if (prompt.isNoGo) Color(0xEB380816) else Color(0xEB061C1C), RoundedCornerShape(16.dp))
+                            .padding(top = screenH * 0.14f, start = 14.dp, end = 14.dp)
+                            .size(86.dp)
+                            .background(if (prompt.isNoGo) Color(0xEB2A0E18) else Color(0xEB061C1C), RoundedCornerShape(16.dp))
                             .border(2.dp, border, RoundedCornerShape(16.dp))
                             .clickable(onClick = onTapPrompt),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -245,9 +248,26 @@ fun GameplayHud(
                         }
                     }
                 }
+
+                // Optional 1-Back Working Memory match badge
+                hud.activeWmCue?.takeIf { !hud.isPaused && !it.responded }?.let { cue ->
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 12.dp)
+                            .background(Color(0xEB0A1828), RoundedCornerShape(14.dp))
+                            .border(1.5.dp, AccentEmerald, RoundedCornerShape(14.dp))
+                            .clickable(onClick = onWmMatchTap)
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("1-BACK · TAP IF MATCH", color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
+                        Text(cue.symbol, color = AccentEmerald, fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    }
+                }
             }
 
-            // Bottom touch dock + analog lateral indicator
+            // Bottom touch dock + Focus Points (additive-only cosmetic progress)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -259,10 +279,15 @@ fun GameplayHud(
                     modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Score ${hud.score}", color = TextPrimary, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                     Text(
-                        "Hits ${hud.targetHits} · Err ${hud.collisions + hud.falseAlarms + hud.nogoErrors}",
-                        color = TextMuted,
+                        "Focus Points ${hud.focusPoints} · Best ${hud.personalBestPoints}",
+                        color = TextPrimary,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Text(
+                        "Hits ${hud.targetHits} · Streak ${hud.streak}",
+                        color = AccentEmerald,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -320,15 +345,15 @@ fun GameplayHud(
             ) {
                 Text("Session Paused", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    String.format(java.util.Locale.US, "%s left · Lv %.1f/10 · Score %d", Analytics.formatDuration(hud.remainingSec), hud.difficulty, hud.score),
+                    String.format(java.util.Locale.US, "%s left · Lv %.1f/10 · Focus Points %d", Analytics.formatDuration(hud.remainingSec), hud.difficulty, hud.focusPoints),
                     color = TextMuted,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MetricCard("Hits", hud.targetHits.toString(), AccentEmerald, Modifier.weight(1f))
-                    MetricCard("Misses", hud.targetMisses.toString(), AccentAmber, Modifier.weight(1f))
-                    MetricCard("Hits Obs.", hud.collisions.toString(), AccentRose, Modifier.weight(1f))
+                    MetricCard("Target Hits", hud.targetHits.toString(), AccentEmerald, Modifier.weight(1f))
+                    MetricCard("Omissions", hud.targetOmissions.toString(), AccentAmber, Modifier.weight(1f))
+                    MetricCard("Barriers", hud.collisions.toString(), TextPrimary, Modifier.weight(1f))
                 }
                 Button(
                     onClick = onPauseToggle,
@@ -336,7 +361,7 @@ fun GameplayHud(
                     colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = BgObsidian),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Resume Training", fontWeight = FontWeight.Bold)
+                    Text("Resume", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = onRestart,

@@ -31,10 +31,27 @@ private val FocusDriveDarkScheme = darkColorScheme(
     error = AccentRose
 )
 
+private val FocusDriveHighContrastScheme = darkColorScheme(
+    primary = Color(0xFF67E8F9),
+    onPrimary = Color(0xFF000000),
+    secondary = Color(0xFF6EE7B7),
+    onSecondary = Color(0xFF000000),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF0B1220),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF050A12),
+    onSurfaceVariant = Color(0xFFE2E8F0),
+    error = Color(0xFFFB7185)
+)
+
 @Composable
-fun FocusDriveTheme(content: @Composable () -> Unit) {
+fun FocusDriveTheme(
+    highContrast: Boolean = false,
+    content: @Composable () -> Unit
+) {
     MaterialTheme(
-        colorScheme = FocusDriveDarkScheme,
+        colorScheme = if (highContrast) FocusDriveHighContrastScheme else FocusDriveDarkScheme,
         content = content
     )
 }
